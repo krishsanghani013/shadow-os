@@ -22,7 +22,8 @@ report live Windows hardware metrics.
       and slot reclamation
 - [x] Registered `process` command module and process-manager tests
 - [x] Discrete-event CPU scheduling simulations and scheduler tests
-- [ ] Memory, filesystem, synchronization, monitoring, and graphical
+- [x] Simulated contiguous memory manager and memory tests
+- [ ] Filesystem, synchronization, monitoring, and graphical
       subsystems (later phases)
 
 ## Requirements
@@ -58,7 +59,10 @@ Process commands: `process`, `process list`, `process create <name> <priority>
 `process suspend <pid>`, `process resume <pid>`, `process stats`, and
 `process states`. Scheduler commands: `scheduler help`, `scheduler run fcfs`,
 `scheduler run sjf`, `scheduler run priority`, `scheduler run rr <quantum>`,
-`scheduler compare`, and `scheduler result`.
+`scheduler compare`, and `scheduler result`. Memory commands: `memory`,
+`memory help`, `memory info`, `memory map`, `memory stats`,
+`memory allocate <pid> <size_kb>`, `memory free <pid>`,
+`memory strategy <first|best|worst>`, and `memory allocations`.
 Double quotes group text into one argument, for example `echo "hello world"`.
 History is held in memory for the current shell session (up to 32 entries),
 skips the history command itself, ignores leading/trailing whitespace when
@@ -137,24 +141,51 @@ execution durations. The simulator does not execute Windows CPU work or create
 operating-system processes or threads; scheduling results are illustrative
 discrete-event simulations only.
 
+## Simulated memory manager
+
+The memory subsystem models **1,048,576 KB** of contiguous physical memory
+using logical KB offsets. It does not allocate or control actual host RAM.
+Allocations are fixed-table records keyed by process PID; they store a start
+offset and exact requested size, so there is no internal fragmentation.
+
+The runtime-selectable strategies are First Fit (first address-ordered region
+that fits), Best Fit (smallest sufficient region), and Worst Fit (largest
+sufficient region). Equal-sized candidates use the lower-address region.
+Deallocation returns the region and merges adjacent free blocks. The free list
+stays address-ordered; the map reports half-open address ranges `[start,end)`.
+
+`memory info`, `memory map`, `memory stats`, and `memory allocations` inspect
+the current layout. Use `memory allocate <pid> <size_kb>` and `memory free
+<pid>` to change it, or `memory strategy <first|best|worst>` to select a
+placement algorithm. External fragmentation is
+`(1 - largest_free_block / total_free_memory) * 100`; it is zero when no free
+memory remains. Statistics are calculated from allocation/free-block records.
+
+Allocation requires an existing, non-terminated process and does not infer an
+allocation from the PCB's `memory_kb` request. Process termination through the
+process command adapter releases its allocation; suspend and resume preserve
+it. The process manager remains independent of the allocator.
+
 ## Architecture
 
 - `include/`: configuration and public kernel, logger, parser, history,
-  command, shell, process-manager, and scheduler interfaces
+  command, shell, process-manager, scheduler, and memory-manager interfaces
 - `src/kernel/`: startup sequencing, lifecycle, state, and simulated uptime
 - `src/logger/`: timestamped append-only event logging
 - `src/process/`: process table, lifecycle/state logic, and shell command
   adapter; the manager itself has no shell dependency
 - `src/scheduler/`: discrete-event algorithms, private simulation snapshots,
   metrics, Gantt segments, and shell command adapter
+- `src/memory/`: contiguous simulated-memory allocation, statistics, and shell
+  command adapter
 - `src/shell/`: interactive loop, parser, bounded history, command registry,
   handlers, and argument validation
-- `tests/`: parser, history, command-registry, process-manager, scheduler, and
-  shell integration tests
+- `tests/`: parser, history, command-registry, process-manager, scheduler,
+  memory-manager, and shell integration tests
 - `assets/`, `storage/`, `logs/`: resource and runtime-data locations
 
-Memory management, virtual memory, filesystem, synchronization, monitoring,
-and graphics features remain for later phases.
+Virtual memory, filesystem, synchronization, monitoring, and graphics features
+remain for later phases.
 
 Subsystem command modules can provide a `ShellCommandRegistrationHook` to
 `shell_run_with_registration`; the hook registers module definitions through

@@ -72,6 +72,14 @@ int kernel_initialize(Kernel *kernel)
         logger_close();
         return 0;
     }
+    if (memory_manager_initialize(&kernel->memory_manager)
+        != MEMORY_RESULT_OK) {
+        kernel->state = KERNEL_STATE_FAILED;
+        logger_write(LOG_LEVEL_ERROR, "Memory manager initialization failed");
+        process_manager_shutdown(&kernel->process_manager);
+        logger_close();
+        return 0;
+    }
 
     printf("\n%s v%s\n", SHADOW_OS_NAME, SHADOW_OS_VERSION);
     puts("Simulated operating system startup");
@@ -79,6 +87,7 @@ int kernel_initialize(Kernel *kernel)
     boot_step("Detecting simulated host environment");
     boot_step("Initializing event logger");
     boot_step("Initializing process manager");
+    boot_step("Initializing simulated memory manager");
     boot_step("Starting command interpreter");
 
     kernel->boot_time_ms = current_time_ms();
@@ -96,6 +105,7 @@ void kernel_shutdown(Kernel *kernel)
 
     kernel->state = KERNEL_STATE_SHUTTING_DOWN;
     logger_write(LOG_LEVEL_INFO, "System shutdown requested");
+    memory_manager_shutdown(&kernel->memory_manager);
     process_manager_shutdown(&kernel->process_manager);
     puts("\nSHADOW OS is shutting down.");
     kernel->state = KERNEL_STATE_OFF;

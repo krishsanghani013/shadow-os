@@ -63,6 +63,7 @@ void shell_run_with_registration(
     context.registry = &registry;
     context.process_manager = &kernel->process_manager;
     context.scheduler = &scheduler;
+    context.memory_manager = &kernel->memory_manager;
     logger_write(LOG_LEVEL_INFO, "Shell started");
     puts("Type 'help' for available commands.");
 

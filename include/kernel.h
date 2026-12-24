@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+#include "memory_manager.h"
 #include "process_manager.h"
 
 typedef enum {
@@ -17,6 +18,7 @@ typedef struct {
     KernelState state;
     uint64_t boot_time_ms;
     ProcessManager process_manager;
+    MemoryManager memory_manager;
 } Kernel;
 
 int kernel_initialize(Kernel *kernel);

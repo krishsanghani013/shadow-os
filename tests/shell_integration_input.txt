@@ -16,6 +16,20 @@ process list
 process create browser 5 120 256
 process create browser 3 80 128
 process create renderer 8 24 96
+memory
+memory help
+memory info
+memory map
+memory stats
+memory allocate 1 256
+memory info
+memory allocate 1 8
+memory allocate 9999 1
+memory allocate 1 0
+memory free 9999
+memory allocations
+memory strategy best
+memory strategy invalid
 help scheduler
 scheduler
 scheduler run fcfs
@@ -31,8 +45,11 @@ process list
 process inspect 1
 process suspend 1
 process resume 1
+memory allocations
 process stats
 process terminate 1
+memory allocations
+memory info
 process inspect 1
 process stats
 process terminate 9999

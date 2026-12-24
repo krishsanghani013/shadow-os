@@ -37,6 +37,14 @@ foreach(expected
         "No process records."
         "Created process 'browser' with PID 1."
         "Created process 'browser' with PID 2."
+        "SHADOW OS simulated contiguous memory"
+        "Simulated physical memory:"
+        "SHADOW OS MEMORY MAP"
+        "Memory allocation statistics:"
+        "Allocated 256 KB to PID 1 at 0 KB."
+        "No active memory allocations."
+        "Allocated: 256 KB"
+        "Memory allocation strategy set to Best Fit."
         "PID          NAME"
         "State: READY"
         "Process PID 1 suspended successfully."
@@ -70,7 +78,12 @@ endforeach()
 
 foreach(expected_error
         "usage: scheduler run rr <positive quantum>"
-        "algorithm must be fcfs, sjf, priority, or rr")
+        "algorithm must be fcfs, sjf, priority, or rr"
+        "process already has an active memory allocation"
+        "process ID was not found"
+        "memory size must be positive and within capacity"
+        "process has no active memory allocation"
+        "strategy must be first, best, or worst")
     string(FIND "${errors}" "${expected_error}" found)
     if(found EQUAL -1)
         message(FATAL_ERROR
@@ -133,6 +146,8 @@ foreach(expected_log
         "Process suspended PID=1"
         "Process resumed PID=1"
         "Process terminated PID=1"
+        "Simulated memory allocated to process"
+        "Process memory released on termination"
         "Scheduler simulation completed"
         "Scheduler comparison completed"
         "Shell shutdown requested")
