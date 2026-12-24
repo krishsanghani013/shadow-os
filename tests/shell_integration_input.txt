@@ -48,6 +48,7 @@ process resume 1
 memory allocations
 process stats
 process terminate 1
+process terminate 1
 memory allocations
 memory info
 process inspect 1

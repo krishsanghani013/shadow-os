@@ -20,8 +20,13 @@ typedef enum {
     PROCESS_RESULT_NOT_FOUND,
     PROCESS_RESULT_ALREADY_TERMINATED,
     PROCESS_RESULT_INVALID_STATE,
-    PROCESS_RESULT_INVALID_REASON
+    PROCESS_RESULT_INVALID_REASON,
+    PROCESS_RESULT_LIFECYCLE_CLEANUP_FAILED
 } ProcessResult;
+
+typedef ProcessResult (*ProcessTerminationCleanupHook)(void *context,
+                                                       ProcessId pid);
+typedef int (*ProcessTerminatedReclaimHook)(void *context, ProcessId pid);
 
 typedef struct {
     size_t total_records;
@@ -39,6 +44,9 @@ typedef struct ProcessManager {
     unsigned int initialized;
     uint64_t next_pid;
     uint64_t start_time_ms;
+    void *lifecycle_context;
+    ProcessTerminationCleanupHook termination_cleanup;
+    ProcessTerminatedReclaimHook can_reclaim_terminated;
     ProcessControlBlock processes[SHADOW_PROCESS_CAPACITY];
 } ProcessManager;
 
@@ -60,6 +68,11 @@ const ProcessControlBlock *process_manager_record_at(
 ProcessResult process_manager_transition(ProcessManager *manager,
                                          ProcessId pid,
                                          ProcessState target_state);
+ProcessResult process_manager_set_lifecycle_hooks(
+    ProcessManager *manager,
+    void *context,
+    ProcessTerminationCleanupHook termination_cleanup,
+    ProcessTerminatedReclaimHook can_reclaim_terminated);
 ProcessResult process_manager_terminate(ProcessManager *manager,
                                         ProcessId pid,
                                         int exit_code,

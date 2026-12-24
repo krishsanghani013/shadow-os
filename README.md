@@ -23,6 +23,7 @@ report live Windows hardware metrics.
 - [x] Registered `process` command module and process-manager tests
 - [x] Discrete-event CPU scheduling simulations and scheduler tests
 - [x] Simulated contiguous memory manager and memory tests
+- [x] Coordinated process termination and allocation cleanup
 - [ ] Filesystem, synchronization, monitoring, and graphical
       subsystems (later phases)
 
@@ -91,11 +92,19 @@ work, so remaining CPU time is unchanged; accumulated running time measures
 elapsed host milliseconds while a process is explicitly marked RUNNING.
 
 Terminated records remain inspectable until the table needs room. Creation
-uses an empty slot first, then reclaims the first terminated slot. A reclaimed
-record can no longer be inspected, but its PID is still never reused. Suspending
-a READY or WAITING process saves its prior state; resume restores that state.
-The process manager is initialized and shut down with the simulated kernel, so
-restart resets the process table and PID sequence.
+uses an empty slot first, then reclaims the first terminated record that has no
+associated memory allocation. A reclaimed record can no longer be inspected,
+but its PID is still never reused. Suspending a READY or WAITING process saves
+its prior state; resume restores that state. The process manager is initialized
+and shut down with the simulated kernel, so restart resets the process table
+and PID sequence.
+
+The kernel binds a process-lifecycle coordinator to the process and memory
+managers. Both `process_manager_terminate()` and a transition to TERMINATED
+release an associated allocation before committing process termination. A
+failed cleanup leaves the process active, and terminated records with remaining
+allocations are not reclaimable. The shell termination command uses the same
+coordinator.
 
 ## CPU scheduling simulator
 
@@ -162,26 +171,28 @@ placement algorithm. External fragmentation is
 memory remains. Statistics are calculated from allocation/free-block records.
 
 Allocation requires an existing, non-terminated process and does not infer an
-allocation from the PCB's `memory_kb` request. Process termination through the
-process command adapter releases its allocation; suspend and resume preserve
-it. The process manager remains independent of the allocator.
+allocation from the PCB's `memory_kb` request. Coordinated process termination
+releases its allocation; suspend and resume preserve it. The memory manager
+remains independent of shell commands.
 
 ## Architecture
 
 - `include/`: configuration and public kernel, logger, parser, history,
-  command, shell, process-manager, scheduler, and memory-manager interfaces
+  command, shell, process-manager, process-lifecycle, scheduler, and
+  memory-manager interfaces
 - `src/kernel/`: startup sequencing, lifecycle, state, and simulated uptime
 - `src/logger/`: timestamped append-only event logging
-- `src/process/`: process table, lifecycle/state logic, and shell command
-  adapter; the manager itself has no shell dependency
+- `src/process/`: process table, lifecycle/state logic, process/memory
+  coordinator, and shell command adapter; the manager itself has no shell
+  dependency
 - `src/scheduler/`: discrete-event algorithms, private simulation snapshots,
   metrics, Gantt segments, and shell command adapter
 - `src/memory/`: contiguous simulated-memory allocation, statistics, and shell
   command adapter
 - `src/shell/`: interactive loop, parser, bounded history, command registry,
   handlers, and argument validation
-- `tests/`: parser, history, command-registry, process-manager, scheduler,
-  memory-manager, and shell integration tests
+- `tests/`: parser, history, command-registry, process-manager, process
+  lifecycle, scheduler, memory-manager, and shell integration tests
 - `assets/`, `storage/`, `logs/`: resource and runtime-data locations
 
 Virtual memory, filesystem, synchronization, monitoring, and graphics features

@@ -50,6 +50,7 @@ foreach(expected
         "Process PID 1 suspended successfully."
         "Process PID 1 resumed successfully."
         "Process PID 1 terminated successfully."
+        "Error: process is already terminated."
         "Termination reason: terminated by user"
         "Process table statistics:"
         "process ID was not found"

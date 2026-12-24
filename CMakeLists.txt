@@ -16,6 +16,7 @@ add_executable(shadow_os
     src/shell/command.c
     src/process/process_manager.c
     src/process/process_commands.c
+    src/process/process_lifecycle.c
     src/memory/memory_manager.c
     src/memory/memory_commands.c
     src/scheduler/scheduler.c
@@ -51,6 +52,7 @@ if(BUILD_TESTING)
         src/kernel/kernel.c
         src/logger/logger.c
         src/process/process_manager.c
+        src/process/process_lifecycle.c
         src/memory/memory_manager.c
     )
     target_include_directories(test_command_registry PRIVATE include)
@@ -78,6 +80,15 @@ if(BUILD_TESTING)
     )
     target_include_directories(test_memory_manager PRIVATE include)
 
+    add_executable(test_process_lifecycle
+        tests/test_process_lifecycle.c
+        src/process/process_lifecycle.c
+        src/process/process_manager.c
+        src/memory/memory_manager.c
+        src/logger/logger.c
+    )
+    target_include_directories(test_process_lifecycle PRIVATE include)
+
     if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
         target_compile_options(test_shell_parser PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(test_history PRIVATE -Wall -Wextra -Wpedantic)
@@ -93,6 +104,9 @@ if(BUILD_TESTING)
         target_compile_options(test_memory_manager PRIVATE
             -Wall -Wextra -Wpedantic
         )
+        target_compile_options(test_process_lifecycle PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
     elseif(MSVC)
         target_compile_options(test_shell_parser PRIVATE /W4)
         target_compile_options(test_history PRIVATE /W4)
@@ -100,6 +114,7 @@ if(BUILD_TESTING)
         target_compile_options(test_process_manager PRIVATE /W4)
         target_compile_options(test_scheduler PRIVATE /W4)
         target_compile_options(test_memory_manager PRIVATE /W4)
+        target_compile_options(test_process_lifecycle PRIVATE /W4)
     endif()
 
     add_test(NAME shell_parser COMMAND test_shell_parser)
@@ -108,6 +123,7 @@ if(BUILD_TESTING)
     add_test(NAME process_manager COMMAND test_process_manager)
     add_test(NAME scheduler COMMAND test_scheduler)
     add_test(NAME memory_manager COMMAND test_memory_manager)
+    add_test(NAME process_lifecycle COMMAND test_process_lifecycle)
 
     # Keep integration logs isolated from the application's project-root log.
     set(SHADOW_OS_TEST_WORKING_DIRECTORY

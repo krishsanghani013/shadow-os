@@ -6,8 +6,8 @@
 #include <time.h>
 
 #include "logger.h"
-#include "memory_manager.h"
 #include "process_commands.h"
+#include "process_lifecycle.h"
 #include "process_manager.h"
 
 static int process_command_handler(ShellCommandContext *context, int argc,
@@ -203,8 +203,6 @@ static int operate_on_pid(ShellCommandContext *context, const char *operation,
 {
     ProcessId pid;
     ProcessResult result;
-    MemoryResult memory_result;
-    MemoryStatistics memory_statistics;
     const char *completed_action;
 
     if (!parse_pid(pid_text, &pid)) {
@@ -224,34 +222,16 @@ static int operate_on_pid(ShellCommandContext *context, const char *operation,
         return 1;
     }
     if (strcmp(operation, "terminate") == 0) {
-        if (context->memory_manager == NULL
-            || memory_manager_get_statistics(context->memory_manager,
-                                             &memory_statistics)
-                   != MEMORY_RESULT_OK) {
-            fputs("Error: memory manager is unavailable; process was not "
-                  "terminated.\n", stderr);
+        if (context->process_lifecycle == NULL) {
+            fputs("Error: process lifecycle coordinator is unavailable; "
+                  "process was not terminated.\n", stderr);
             return 0;
         }
-        result = process_manager_terminate(context->process_manager, pid, 0,
-                                           "terminated by user");
+        result = process_lifecycle_terminate(context->process_lifecycle, pid,
+                                             0, "terminated by user");
         if (result != PROCESS_RESULT_OK) {
             print_manager_error(result);
             return 0;
-        }
-        if (memory_manager_find_allocation(context->memory_manager, pid)
-            != NULL) {
-            memory_result = memory_manager_free(context->memory_manager, pid);
-            if (memory_result != MEMORY_RESULT_OK) {
-                fprintf(stderr,
-                        "Error: process terminated but memory release failed: "
-                        "%s.\n",
-                        memory_result_name(memory_result));
-                logger_write(LOG_LEVEL_ERROR,
-                             "Memory release failed after process termination");
-                return 0;
-            }
-            logger_write(LOG_LEVEL_INFO,
-                         "Process memory released on termination");
         }
         printf("Process PID %" PRIu32 " terminated successfully.\n", pid);
         return 1;

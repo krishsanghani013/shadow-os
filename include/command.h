@@ -9,6 +9,7 @@
 
 typedef struct ShellCommandRegistry ShellCommandRegistry;
 typedef struct ProcessManager ProcessManager;
+typedef struct ProcessLifecycle ProcessLifecycle;
 typedef struct Scheduler Scheduler;
 typedef struct MemoryManager MemoryManager;
 
@@ -17,6 +18,7 @@ typedef struct ShellCommandContext {
     ShellHistory *history;
     ShellCommandRegistry *registry;
     ProcessManager *process_manager;
+    ProcessLifecycle *process_lifecycle;
     Scheduler *scheduler;
     MemoryManager *memory_manager;
 } ShellCommandContext;

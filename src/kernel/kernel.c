@@ -80,6 +80,18 @@ int kernel_initialize(Kernel *kernel)
         logger_close();
         return 0;
     }
+    if (process_lifecycle_initialize(&kernel->process_lifecycle,
+                                     &kernel->process_manager,
+                                     &kernel->memory_manager)
+        != PROCESS_RESULT_OK) {
+        kernel->state = KERNEL_STATE_FAILED;
+        logger_write(LOG_LEVEL_ERROR,
+                     "Process lifecycle coordinator initialization failed");
+        memory_manager_shutdown(&kernel->memory_manager);
+        process_manager_shutdown(&kernel->process_manager);
+        logger_close();
+        return 0;
+    }
 
     printf("\n%s v%s\n", SHADOW_OS_NAME, SHADOW_OS_VERSION);
     puts("Simulated operating system startup");
@@ -105,6 +117,7 @@ void kernel_shutdown(Kernel *kernel)
 
     kernel->state = KERNEL_STATE_SHUTTING_DOWN;
     logger_write(LOG_LEVEL_INFO, "System shutdown requested");
+    process_lifecycle_shutdown(&kernel->process_lifecycle);
     memory_manager_shutdown(&kernel->memory_manager);
     process_manager_shutdown(&kernel->process_manager);
     puts("\nSHADOW OS is shutting down.");

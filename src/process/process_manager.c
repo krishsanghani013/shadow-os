@@ -104,6 +104,8 @@ const char *process_result_name(ProcessResult result)
         return "operation is not valid for the process state";
     case PROCESS_RESULT_INVALID_REASON:
         return "termination reason is invalid or too long";
+    case PROCESS_RESULT_LIFECYCLE_CLEANUP_FAILED:
+        return "process memory cleanup failed; process was not terminated";
     default:
         return "unknown process-manager error";
     }
@@ -254,6 +256,14 @@ const ProcessControlBlock *process_manager_record_at(
     return NULL;
 }
 
+static int terminated_process_can_be_reclaimed(
+    const ProcessManager *manager, const ProcessControlBlock *process)
+{
+    return manager->can_reclaim_terminated == NULL
+        || manager->can_reclaim_terminated(manager->lifecycle_context,
+                                            process->pid);
+}
+
 static size_t find_reusable_slot(const ProcessManager *manager)
 {
     size_t index;
@@ -265,7 +275,9 @@ static size_t find_reusable_slot(const ProcessManager *manager)
     }
     for (index = 0; index < SHADOW_PROCESS_CAPACITY; index++) {
         if (manager->processes[index].occupied
-            && manager->processes[index].state == PROCESS_STATE_TERMINATED) {
+            && manager->processes[index].state == PROCESS_STATE_TERMINATED
+            && terminated_process_can_be_reclaimed(
+                manager, &manager->processes[index])) {
             return index;
         }
     }
@@ -407,6 +419,10 @@ ProcessResult process_manager_transition(ProcessManager *manager,
     ProcessControlBlock *process = find_process_mutable(manager, pid);
     ProcessResult result;
 
+    if (target_state == PROCESS_STATE_TERMINATED) {
+        return process_manager_terminate(manager, pid, 0,
+                                         "terminated by state transition");
+    }
     if (process == NULL) {
         logger_write(LOG_LEVEL_WARNING, "Transition requested for unknown PID");
         return PROCESS_RESULT_NOT_FOUND;
@@ -418,9 +434,25 @@ ProcessResult process_manager_transition(ProcessManager *manager,
                            pid);
         return result;
     }
-    if (target_state == PROCESS_STATE_TERMINATED) {
-        log_process_result(LOG_LEVEL_INFO, "Process terminated", pid);
+    return PROCESS_RESULT_OK;
+}
+
+ProcessResult process_manager_set_lifecycle_hooks(
+    ProcessManager *manager,
+    void *context,
+    ProcessTerminationCleanupHook termination_cleanup,
+    ProcessTerminatedReclaimHook can_reclaim_terminated)
+{
+    if (!manager_is_initialized(manager)) {
+        return PROCESS_RESULT_INVALID_ARGUMENT;
     }
+    if ((termination_cleanup == NULL) != (can_reclaim_terminated == NULL)
+        || (termination_cleanup == NULL) != (context == NULL)) {
+        return PROCESS_RESULT_INVALID_ARGUMENT;
+    }
+    manager->lifecycle_context = context;
+    manager->termination_cleanup = termination_cleanup;
+    manager->can_reclaim_terminated = can_reclaim_terminated;
     return PROCESS_RESULT_OK;
 }
 
@@ -447,6 +479,20 @@ ProcessResult process_manager_terminate(ProcessManager *manager,
     if (reason_length == 0
         || reason_length == SHADOW_PROCESS_EXIT_REASON_CAPACITY) {
         return PROCESS_RESULT_INVALID_REASON;
+    }
+    if (!process_state_transition_is_valid(process->state,
+                                           PROCESS_STATE_TERMINATED)) {
+        return process->state == PROCESS_STATE_TERMINATED
+            ? PROCESS_RESULT_ALREADY_TERMINATED
+            : PROCESS_RESULT_INVALID_STATE;
+    }
+    if (manager->termination_cleanup != NULL) {
+        result = manager->termination_cleanup(manager->lifecycle_context, pid);
+        if (result != PROCESS_RESULT_OK) {
+            log_process_result(LOG_LEVEL_ERROR,
+                               "Process termination cleanup failed", pid);
+            return result;
+        }
     }
     result = transition_process(process, PROCESS_STATE_TERMINATED, exit_code,
                                 reason);
@@ -543,6 +589,9 @@ void process_manager_get_statistics(const ProcessManager *manager,
             break;
         case PROCESS_STATE_TERMINATED:
             statistics->terminated_processes++;
+            if (terminated_process_can_be_reclaimed(manager, process)) {
+                statistics->reclaimable_terminated_slots++;
+            }
             break;
         case PROCESS_STATE_NEW:
         default:
@@ -551,6 +600,4 @@ void process_manager_get_statistics(const ProcessManager *manager,
     }
     statistics->available_slots =
         SHADOW_PROCESS_CAPACITY - statistics->total_records;
-    statistics->reclaimable_terminated_slots =
-        statistics->terminated_processes;
 }
