@@ -1,0 +1,51 @@
+help echo
+help missing
+echo "hello world"
+whoami
+date
+uptime
+history
+history clear
+history
+history unknown
+version extra
+echo "unterminated
+missing-command
+process
+process list
+process create browser 5 120 256
+process create browser 3 80 128
+process create renderer 8 24 96
+help scheduler
+scheduler
+scheduler run fcfs
+scheduler result
+scheduler run sjf
+scheduler run priority
+scheduler run rr 4
+scheduler result
+scheduler run rr 0
+scheduler run unsupported
+scheduler compare
+process list
+process inspect 1
+process suspend 1
+process resume 1
+process stats
+process terminate 1
+process inspect 1
+process stats
+process terminate 9999
+process inspect -1
+process create invalid -1 10 2
+process create badname 1 0 2
+process states
+process suspend 2
+process suspend 3
+scheduler run fcfs
+scheduler result
+restart
+version
+process list
+scheduler result
+shutdown

@@ -1,0 +1,5 @@
+/build/
+/logs/*.log
+/storage/*.img
+*.o
+*.exe
