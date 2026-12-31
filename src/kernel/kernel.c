@@ -80,13 +80,25 @@ int kernel_initialize(Kernel *kernel)
         logger_close();
         return 0;
     }
-    if (process_lifecycle_initialize(&kernel->process_lifecycle,
-                                     &kernel->process_manager,
-                                     &kernel->memory_manager)
+    if (virtual_memory_manager_initialize(
+            &kernel->virtual_memory_manager, &kernel->process_manager)
+        != VM_RESULT_OK) {
+        kernel->state = KERNEL_STATE_FAILED;
+        logger_write(LOG_LEVEL_ERROR,
+                     "Virtual-memory manager initialization failed");
+        memory_manager_shutdown(&kernel->memory_manager);
+        process_manager_shutdown(&kernel->process_manager);
+        logger_close();
+        return 0;
+    }
+    if (process_lifecycle_initialize_with_virtual_memory(
+            &kernel->process_lifecycle, &kernel->process_manager,
+            &kernel->memory_manager, &kernel->virtual_memory_manager)
         != PROCESS_RESULT_OK) {
         kernel->state = KERNEL_STATE_FAILED;
         logger_write(LOG_LEVEL_ERROR,
                      "Process lifecycle coordinator initialization failed");
+        virtual_memory_manager_shutdown(&kernel->virtual_memory_manager);
         memory_manager_shutdown(&kernel->memory_manager);
         process_manager_shutdown(&kernel->process_manager);
         logger_close();
@@ -100,6 +112,7 @@ int kernel_initialize(Kernel *kernel)
     boot_step("Initializing event logger");
     boot_step("Initializing process manager");
     boot_step("Initializing simulated memory manager");
+    boot_step("Initializing virtual-memory manager");
     boot_step("Starting command interpreter");
 
     kernel->boot_time_ms = current_time_ms();
@@ -118,6 +131,7 @@ void kernel_shutdown(Kernel *kernel)
     kernel->state = KERNEL_STATE_SHUTTING_DOWN;
     logger_write(LOG_LEVEL_INFO, "System shutdown requested");
     process_lifecycle_shutdown(&kernel->process_lifecycle);
+    virtual_memory_manager_shutdown(&kernel->virtual_memory_manager);
     memory_manager_shutdown(&kernel->memory_manager);
     process_manager_shutdown(&kernel->process_manager);
     puts("\nSHADOW OS is shutting down.");

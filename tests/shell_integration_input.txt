@@ -16,6 +16,19 @@ process list
 process create browser 5 120 256
 process create browser 3 80 128
 process create renderer 8 24 96
+vm
+vm help
+vm space 1
+vm access 1 4097
+vm translate 1 4097
+vm table 1
+vm frames
+vm stats
+vm simulate 1 1 2 3 1 0
+vm strategy optimal
+vm access 1 4097
+vm simulate 1 1 2 3 1 0
+vm strategy lru
 memory
 memory help
 memory info
@@ -65,5 +78,8 @@ scheduler result
 restart
 version
 process list
+vm stats
+process create restarted 1 10 1
+vm space 1
 scheduler result
 shutdown

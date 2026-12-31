@@ -21,9 +21,15 @@ typedef enum {
     PROCESS_RESULT_ALREADY_TERMINATED,
     PROCESS_RESULT_INVALID_STATE,
     PROCESS_RESULT_INVALID_REASON,
-    PROCESS_RESULT_LIFECYCLE_CLEANUP_FAILED
+    PROCESS_RESULT_LIFECYCLE_CLEANUP_FAILED,
+    PROCESS_RESULT_LIFECYCLE_SETUP_FAILED,
 } ProcessResult;
 
+typedef ProcessResult (*ProcessCreationPrepareHook)(void *context,
+                                                    ProcessId pid);
+typedef void (*ProcessCreationRollbackHook)(void *context, ProcessId pid);
+typedef ProcessResult (*ProcessCreationCommitHook)(void *context,
+                                                   ProcessId pid);
 typedef ProcessResult (*ProcessTerminationCleanupHook)(void *context,
                                                        ProcessId pid);
 typedef int (*ProcessTerminatedReclaimHook)(void *context, ProcessId pid);
@@ -45,6 +51,9 @@ typedef struct ProcessManager {
     uint64_t next_pid;
     uint64_t start_time_ms;
     void *lifecycle_context;
+    ProcessCreationPrepareHook creation_prepare;
+    ProcessCreationCommitHook creation_commit;
+    ProcessCreationRollbackHook creation_rollback;
     ProcessTerminationCleanupHook termination_cleanup;
     ProcessTerminatedReclaimHook can_reclaim_terminated;
     ProcessControlBlock processes[SHADOW_PROCESS_CAPACITY];
@@ -71,6 +80,14 @@ ProcessResult process_manager_transition(ProcessManager *manager,
 ProcessResult process_manager_set_lifecycle_hooks(
     ProcessManager *manager,
     void *context,
+    ProcessTerminationCleanupHook termination_cleanup,
+    ProcessTerminatedReclaimHook can_reclaim_terminated);
+ProcessResult process_manager_set_lifecycle_hooks_ex(
+    ProcessManager *manager,
+    void *context,
+    ProcessCreationPrepareHook creation_prepare,
+    ProcessCreationCommitHook creation_commit,
+    ProcessCreationRollbackHook creation_rollback,
     ProcessTerminationCleanupHook termination_cleanup,
     ProcessTerminatedReclaimHook can_reclaim_terminated);
 ProcessResult process_manager_terminate(ProcessManager *manager,

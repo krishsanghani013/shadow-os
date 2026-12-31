@@ -106,6 +106,8 @@ const char *process_result_name(ProcessResult result)
         return "termination reason is invalid or too long";
     case PROCESS_RESULT_LIFECYCLE_CLEANUP_FAILED:
         return "process memory cleanup failed; process was not terminated";
+    case PROCESS_RESULT_LIFECYCLE_SETUP_FAILED:
+        return "process address-space setup failed";
     default:
         return "unknown process-manager error";
     }
@@ -284,6 +286,19 @@ static size_t find_reusable_slot(const ProcessManager *manager)
     return SHADOW_PROCESS_CAPACITY;
 }
 
+static int slot_is_reusable(const ProcessManager *manager, size_t slot)
+{
+    const ProcessControlBlock *process;
+
+    if (slot >= SHADOW_PROCESS_CAPACITY) {
+        return 0;
+    }
+    process = &manager->processes[slot];
+    return !process->occupied
+        || (process->state == PROCESS_STATE_TERMINATED
+            && terminated_process_can_be_reclaimed(manager, process));
+}
+
 ProcessResult process_manager_create(ProcessManager *manager,
                                      const char *name,
                                      uint32_t priority,
@@ -292,6 +307,7 @@ ProcessResult process_manager_create(ProcessManager *manager,
                                      ProcessId *created_pid)
 {
     ProcessControlBlock process;
+    uint64_t candidate_pid;
     size_t name_length;
     size_t slot;
 
@@ -332,8 +348,9 @@ ProcessResult process_manager_create(ProcessManager *manager,
         return PROCESS_RESULT_PID_EXHAUSTED;
     }
 
+    candidate_pid = manager->next_pid;
     memset(&process, 0, sizeof(process));
-    process.pid = (ProcessId)manager->next_pid;
+    process.pid = (ProcessId)candidate_pid;
     memcpy(process.name, name, name_length);
     process.name[name_length] = '\0';
     process.state = PROCESS_STATE_NEW;
@@ -355,9 +372,42 @@ ProcessResult process_manager_create(ProcessManager *manager,
         return PROCESS_RESULT_INVALID_STATE;
     }
     process.state = PROCESS_STATE_READY;
+
+    if (manager->creation_prepare != NULL) {
+        ProcessResult preparation =
+            manager->creation_prepare(manager->lifecycle_context, process.pid);
+        if (preparation != PROCESS_RESULT_OK) {
+            manager->creation_rollback(manager->lifecycle_context,
+                                       process.pid);
+            logger_write(LOG_LEVEL_ERROR,
+                         "Process address-space preparation failed");
+            return PROCESS_RESULT_LIFECYCLE_SETUP_FAILED;
+        }
+        if (manager->next_pid != candidate_pid || !slot_is_reusable(manager, slot)) {
+            manager->next_pid = candidate_pid;
+            manager->creation_rollback(manager->lifecycle_context, process.pid);
+            logger_write(LOG_LEVEL_ERROR,
+                         "Process creation rolled back after reservation changed");
+            return PROCESS_RESULT_LIFECYCLE_SETUP_FAILED;
+        }
+    }
     manager->processes[slot] = process;
-    *created_pid = process.pid;
     manager->next_pid++;
+    if (manager->creation_commit != NULL) {
+        ProcessResult commit =
+            manager->creation_commit(manager->lifecycle_context, process.pid);
+        if (commit != PROCESS_RESULT_OK) {
+            memset(&manager->processes[slot], 0,
+                   sizeof(manager->processes[slot]));
+            manager->next_pid = candidate_pid;
+            manager->creation_rollback(manager->lifecycle_context,
+                                       process.pid);
+            logger_write(LOG_LEVEL_ERROR,
+                         "Process creation rolled back after commit failure");
+            return PROCESS_RESULT_LIFECYCLE_SETUP_FAILED;
+        }
+    }
+    *created_pid = process.pid;
     log_process_result(LOG_LEVEL_INFO, "Process created", process.pid);
     return PROCESS_RESULT_OK;
 }
@@ -443,14 +493,70 @@ ProcessResult process_manager_set_lifecycle_hooks(
     ProcessTerminationCleanupHook termination_cleanup,
     ProcessTerminatedReclaimHook can_reclaim_terminated)
 {
+    if (manager_is_initialized(manager) && context == NULL
+        && termination_cleanup == NULL && can_reclaim_terminated == NULL) {
+        if (manager->creation_prepare != NULL
+            || manager->creation_commit != NULL
+            || manager->creation_rollback != NULL) {
+            return PROCESS_RESULT_INVALID_ARGUMENT;
+        }
+        manager->lifecycle_context = NULL;
+        manager->termination_cleanup = NULL;
+        manager->can_reclaim_terminated = NULL;
+        return PROCESS_RESULT_OK;
+    }
+    return process_manager_set_lifecycle_hooks_ex(
+        manager, context, NULL, NULL, NULL, termination_cleanup,
+        can_reclaim_terminated);
+}
+
+ProcessResult process_manager_set_lifecycle_hooks_ex(
+    ProcessManager *manager,
+    void *context,
+    ProcessCreationPrepareHook creation_prepare,
+    ProcessCreationCommitHook creation_commit,
+    ProcessCreationRollbackHook creation_rollback,
+    ProcessTerminationCleanupHook termination_cleanup,
+    ProcessTerminatedReclaimHook can_reclaim_terminated)
+{
+    int clear_hooks = creation_prepare == NULL && creation_commit == NULL
+        && creation_rollback == NULL
+        && termination_cleanup == NULL && can_reclaim_terminated == NULL;
+
     if (!manager_is_initialized(manager)) {
         return PROCESS_RESULT_INVALID_ARGUMENT;
     }
-    if ((termination_cleanup == NULL) != (can_reclaim_terminated == NULL)
-        || (termination_cleanup == NULL) != (context == NULL)) {
+    if (clear_hooks) {
+        if (context == NULL || manager->lifecycle_context != context) {
+            return PROCESS_RESULT_INVALID_ARGUMENT;
+        }
+        manager->lifecycle_context = NULL;
+        manager->creation_prepare = NULL;
+        manager->creation_commit = NULL;
+        manager->creation_rollback = NULL;
+        manager->termination_cleanup = NULL;
+        manager->can_reclaim_terminated = NULL;
+        return PROCESS_RESULT_OK;
+    }
+    if (context == NULL
+        || ((creation_prepare == NULL) != (creation_rollback == NULL))
+        || ((creation_prepare == NULL) != (creation_commit == NULL))
+        || ((termination_cleanup == NULL)
+            != (can_reclaim_terminated == NULL))
+        || (manager->lifecycle_context != NULL
+            && manager->lifecycle_context != context)
+        || (manager->lifecycle_context == NULL
+            && (manager->creation_prepare != NULL
+                || manager->creation_commit != NULL
+                || manager->creation_rollback != NULL
+                || manager->termination_cleanup != NULL
+                || manager->can_reclaim_terminated != NULL))) {
         return PROCESS_RESULT_INVALID_ARGUMENT;
     }
     manager->lifecycle_context = context;
+    manager->creation_prepare = creation_prepare;
+    manager->creation_commit = creation_commit;
+    manager->creation_rollback = creation_rollback;
     manager->termination_cleanup = termination_cleanup;
     manager->can_reclaim_terminated = can_reclaim_terminated;
     return PROCESS_RESULT_OK;

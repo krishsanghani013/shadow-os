@@ -24,6 +24,7 @@ report live Windows hardware metrics.
 - [x] Discrete-event CPU scheduling simulations and scheduler tests
 - [x] Simulated contiguous memory manager and memory tests
 - [x] Coordinated process termination and allocation cleanup
+- [x] Demand-paged virtual-memory simulator with replacement-policy traces
 - [ ] Filesystem, synchronization, monitoring, and graphical
       subsystems (later phases)
 
@@ -63,7 +64,12 @@ Process commands: `process`, `process list`, `process create <name> <priority>
 `scheduler compare`, and `scheduler result`. Memory commands: `memory`,
 `memory help`, `memory info`, `memory map`, `memory stats`,
 `memory allocate <pid> <size_kb>`, `memory free <pid>`,
-`memory strategy <first|best|worst>`, and `memory allocations`.
+`memory strategy <first|best|worst>`, and `memory allocations`. Virtual-memory
+commands: `vm help`, `vm info`, `vm space <pid>`, `vm table <pid>`,
+`vm frames`, `vm translate <pid> <virtual_address>`,
+`vm access <pid> <virtual_address> [read|write]`,
+`vm strategy <fifo|lru|optimal>`,
+`vm simulate <pid> <page_number>...`, and `vm stats`.
 Double quotes group text into one argument, for example `echo "hello world"`.
 History is held in memory for the current shell session (up to 32 entries),
 skips the history command itself, ignores leading/trailing whitespace when
@@ -93,18 +99,20 @@ elapsed host milliseconds while a process is explicitly marked RUNNING.
 
 Terminated records remain inspectable until the table needs room. Creation
 uses an empty slot first, then reclaims the first terminated record that has no
-associated memory allocation. A reclaimed record can no longer be inspected,
-but its PID is still never reused. Suspending a READY or WAITING process saves
-its prior state; resume restores that state. The process manager is initialized
-and shut down with the simulated kernel, so restart resets the process table
-and PID sequence.
+associated contiguous allocation or virtual address space. A reclaimed record
+can no longer be inspected, but its PID is still never reused. Suspending a
+READY or WAITING process saves its prior state; resume restores that state. The
+process manager is initialized and shut down with the simulated kernel, so
+restart resets the process table and PID sequence.
 
-The kernel binds a process-lifecycle coordinator to the process and memory
-managers. Both `process_manager_terminate()` and a transition to TERMINATED
-release an associated allocation before committing process termination. A
-failed cleanup leaves the process active, and terminated records with remaining
-allocations are not reclaimable. The shell termination command uses the same
-coordinator.
+The kernel binds a process-lifecycle coordinator to the process, contiguous
+memory, and virtual-memory managers. Creation validates a free process slot and
+available PID before preparing its address space; commit failure rolls back the
+PCB, address space, and PID reservation. Both `process_manager_terminate()`
+and a transition to TERMINATED preflight then release associated resources
+before committing process termination. A failed cleanup leaves the process
+active, and terminated records with remaining resources are not reclaimable.
+The shell termination command uses the same coordinator.
 
 ## CPU scheduling simulator
 
@@ -175,11 +183,52 @@ allocation from the PCB's `memory_kb` request. Coordinated process termination
 releases its allocation; suspend and resume preserve it. The memory manager
 remains independent of shell commands.
 
+## Virtual-memory simulator
+
+Virtual memory is a logical simulation only; it does not call Windows virtual
+memory APIs or allocate simulated RAM with `malloc`. Each process receives one
+1 MiB address space with 256 fixed 4 KiB pages. Address spaces are created
+automatically as part of process creation. Pages are demand-backed on first
+access. Evicted pages remain logically backed, but the simulator does not
+model page bytes, dirty-page I/O, permissions, or a real swap device.
+
+The virtual-memory manager owns a separate pool of 64 simulated physical frames
+(4 KiB each). This paging pool is intentionally distinct from the existing
+contiguous `MemoryManager`; their capacities and statistics are not combined.
+Frame allocation selects the lowest-numbered free frame. When the pool is full,
+live accesses evict by FIFO or LRU. Equal replacement ages choose the lower
+frame number. Address translation reports a resident mapping and does not
+cause a page fault; `vm access` handles a fault and loads the page.
+
+Virtual addresses are decimal byte offsets from zero. `vm table <pid>` lists
+backed pages and their resident/nonresident states; `vm frames` shows each
+paging frame. `vm stats` reports live accesses, hits, faults, evictions, and
+frame occupancy.
+
+For replacement comparison, `vm simulate <pid> <page_number>...` accepts
+space-separated decimal, zero-based page numbers from 0 through 255 (up to 13
+references per shell command due to the bounded argument parser). Each trace
+starts with an empty isolated frame set, reports hits, page faults, evictions,
+and final frame contents, and does not modify live VM state. The C trace API
+accepts up to 256 references. FIFO and LRU work for live accesses and traces.
+Optimal is available only for complete traces, since a live access has no
+future-reference information; a live access while Optimal is selected is
+rejected with an explicit error.
+
+The lifecycle coordinator reserves a process address space only after process
+table capacity and PID validation. If a prepared creation cannot commit, the
+address-space reservation is rolled back without consuming the PID. Termination
+preflights contiguous and virtual-memory state before releasing resources;
+failed preflight preserves the process and its allocations. Cleanup releases
+resident frames, nonresident page records, and address-space metadata, and
+reclamation refuses to overwrite a process record while either memory subsystem
+still owns resources for its PID.
+
 ## Architecture
 
 - `include/`: configuration and public kernel, logger, parser, history,
   command, shell, process-manager, process-lifecycle, scheduler, and
-  memory-manager interfaces
+  contiguous and virtual-memory interfaces
 - `src/kernel/`: startup sequencing, lifecycle, state, and simulated uptime
 - `src/logger/`: timestamped append-only event logging
 - `src/process/`: process table, lifecycle/state logic, process/memory
@@ -188,15 +237,17 @@ remains independent of shell commands.
 - `src/scheduler/`: discrete-event algorithms, private simulation snapshots,
   metrics, Gantt segments, and shell command adapter
 - `src/memory/`: contiguous simulated-memory allocation, statistics, and shell
-  command adapter
+  command adapter; demand-paged address spaces, frame replacement, trace
+  simulation, and VM shell commands
 - `src/shell/`: interactive loop, parser, bounded history, command registry,
   handlers, and argument validation
 - `tests/`: parser, history, command-registry, process-manager, process
-  lifecycle, scheduler, memory-manager, and shell integration tests
+  lifecycle, scheduler, contiguous-memory, virtual-memory, and shell
+  integration tests
 - `assets/`, `storage/`, `logs/`: resource and runtime-data locations
 
-Virtual memory, filesystem, synchronization, monitoring, and graphics features
-remain for later phases.
+Filesystem, synchronization, monitoring, and graphics features remain for
+later phases.
 
 Subsystem command modules can provide a `ShellCommandRegistrationHook` to
 `shell_run_with_registration`; the hook registers module definitions through

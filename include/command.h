@@ -12,6 +12,7 @@ typedef struct ProcessManager ProcessManager;
 typedef struct ProcessLifecycle ProcessLifecycle;
 typedef struct Scheduler Scheduler;
 typedef struct MemoryManager MemoryManager;
+typedef struct VirtualMemoryManager VirtualMemoryManager;
 
 typedef struct ShellCommandContext {
     Kernel *kernel;
@@ -21,6 +22,7 @@ typedef struct ShellCommandContext {
     ProcessLifecycle *process_lifecycle;
     Scheduler *scheduler;
     MemoryManager *memory_manager;
+    VirtualMemoryManager *virtual_memory_manager;
 } ShellCommandContext;
 
 typedef struct {

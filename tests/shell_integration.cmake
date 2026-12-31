@@ -37,6 +37,18 @@ foreach(expected
         "No process records."
         "Created process 'browser' with PID 1."
         "Created process 'browser' with PID 2."
+        "SHADOW OS simulated virtual memory"
+        "Virtual-memory commands:"
+        "Virtual address space for PID 1:"
+        "virtual address 4097 -> physical address 1"
+        "Page table for PID 1"
+        "Frame PID Page"
+        "Virtual-memory statistics:"
+        "FIFO isolated trace for PID 1:"
+        "Optimal (trace only) isolated trace for PID 1:"
+        "256 pages)"
+        "Virtual address space for PID 1"
+        "Address spaces: 0"
         "SHADOW OS simulated contiguous memory"
         "Simulated physical memory:"
         "SHADOW OS MEMORY MAP"
@@ -84,7 +96,8 @@ foreach(expected_error
         "process ID was not found"
         "memory size must be positive and within capacity"
         "process has no active memory allocation"
-        "strategy must be first, best, or worst")
+        "strategy must be first, best, or worst"
+        "Optimal replacement requires a complete reference trace")
     string(FIND "${errors}" "${expected_error}" found)
     if(found EQUAL -1)
         message(FATAL_ERROR

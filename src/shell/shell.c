@@ -65,6 +65,7 @@ void shell_run_with_registration(
     context.process_lifecycle = &kernel->process_lifecycle;
     context.scheduler = &scheduler;
     context.memory_manager = &kernel->memory_manager;
+    context.virtual_memory_manager = &kernel->virtual_memory_manager;
     logger_write(LOG_LEVEL_INFO, "Shell started");
     puts("Type 'help' for available commands.");
 
