@@ -338,6 +338,7 @@ static int command_shutdown(ShellCommandContext *context, int argc,
     (void)argc;
     (void)argv;
     logger_write(LOG_LEVEL_INFO, "Shell shutdown requested");
+    context->virtual_filesystem_manager = NULL;
     kernel_shutdown(context->kernel);
     return 1;
 }
@@ -347,10 +348,13 @@ static int command_restart(ShellCommandContext *context, int argc,
 {
     (void)argc;
     (void)argv;
+    context->virtual_filesystem_manager = NULL;
     if (!kernel_restart(context->kernel)) {
         fputs("Error: system restart failed.\n", stderr);
         return 0;
     }
+    context->virtual_filesystem_manager =
+        context->kernel->virtual_filesystem_manager;
     puts("System restarted successfully.");
     return 1;
 }

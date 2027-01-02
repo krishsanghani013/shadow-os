@@ -7,6 +7,7 @@
 #include "process_manager.h"
 #include "process_lifecycle.h"
 #include "virtual_memory.h"
+#include "virtual_filesystem.h"
 
 typedef enum {
     KERNEL_STATE_OFF = 0,
@@ -22,6 +23,7 @@ typedef struct {
     ProcessManager process_manager;
     MemoryManager memory_manager;
     VirtualMemoryManager virtual_memory_manager;
+    VirtualFileSystemManager *virtual_filesystem_manager;
     ProcessLifecycle process_lifecycle;
 } Kernel;
 

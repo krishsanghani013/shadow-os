@@ -66,6 +66,8 @@ void shell_run_with_registration(
     context.scheduler = &scheduler;
     context.memory_manager = &kernel->memory_manager;
     context.virtual_memory_manager = &kernel->virtual_memory_manager;
+    context.virtual_filesystem_manager =
+        kernel->virtual_filesystem_manager;
     logger_write(LOG_LEVEL_INFO, "Shell started");
     puts("Type 'help' for available commands.");
 
@@ -83,6 +85,7 @@ void shell_run_with_registration(
                 logger_write(LOG_LEVEL_INFO, "Shell shutdown: input ended");
             }
             kernel_shutdown(kernel);
+            context.virtual_filesystem_manager = NULL;
             break;
         }
 
@@ -122,7 +125,11 @@ void shell_run_with_registration(
             logger_write(LOG_LEVEL_ERROR, "Shell history storage failed");
             continue;
         }
+        context.virtual_filesystem_manager =
+            kernel->virtual_filesystem_manager;
         (void)shell_command_execute(&context, (int)parsed.argc, parsed.argv);
+        context.virtual_filesystem_manager =
+            kernel->virtual_filesystem_manager;
     }
     scheduler_destroy(&scheduler);
 }

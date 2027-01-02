@@ -75,10 +75,31 @@ process suspend 2
 process suspend 3
 scheduler run fcfs
 scheduler result
+fs
+fs help
+fs mkdir docs
+fs cd docs
+fs pwd
+fs touch notes.txt
+fs write notes.txt "meeting notes"
+fs cat notes.txt
+fs append notes.txt " updated"
+fs cat notes.txt
+fs stat notes.txt
+fs ls
+fs tree /
+fs storage
 restart
 version
 process list
 vm stats
+fs pwd
+fs cat /docs/notes.txt
+fs append /docs/notes.txt " again"
+fs cat /docs/notes.txt
+fs cd /docs
+fs pwd
+fs cd /
 process create restarted 1 10 1
 vm space 1
 scheduler result

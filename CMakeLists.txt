@@ -21,6 +21,10 @@ add_executable(shadow_os
     src/memory/memory_commands.c
     src/memory/virtual_memory.c
     src/memory/virtual_memory_commands.c
+    src/filesystem/virtual_filesystem.c
+    src/filesystem/vfs_blocks.c
+    src/filesystem/vfs_storage.c
+    src/filesystem/virtual_filesystem_commands.c
     src/scheduler/scheduler.c
     src/scheduler/scheduler_commands.c
 )
@@ -57,6 +61,9 @@ if(BUILD_TESTING)
         src/process/process_lifecycle.c
         src/memory/memory_manager.c
         src/memory/virtual_memory.c
+        src/filesystem/virtual_filesystem.c
+        src/filesystem/vfs_blocks.c
+        src/filesystem/vfs_storage.c
     )
     target_include_directories(test_command_registry PRIVATE include)
 
@@ -103,6 +110,18 @@ if(BUILD_TESTING)
     )
     target_include_directories(test_virtual_memory PRIVATE include)
 
+    add_executable(test_virtual_filesystem
+        tests/test_virtual_filesystem.c
+        src/filesystem/virtual_filesystem.c
+        src/filesystem/vfs_blocks.c
+        src/filesystem/vfs_storage.c
+        src/logger/logger.c
+    )
+    target_include_directories(test_virtual_filesystem PRIVATE
+        include
+        src/filesystem
+    )
+
     if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
         target_compile_options(test_shell_parser PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(test_history PRIVATE -Wall -Wextra -Wpedantic)
@@ -124,6 +143,9 @@ if(BUILD_TESTING)
         target_compile_options(test_virtual_memory PRIVATE
             -Wall -Wextra -Wpedantic
         )
+        target_compile_options(test_virtual_filesystem PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
     elseif(MSVC)
         target_compile_options(test_shell_parser PRIVATE /W4)
         target_compile_options(test_history PRIVATE /W4)
@@ -133,6 +155,7 @@ if(BUILD_TESTING)
         target_compile_options(test_memory_manager PRIVATE /W4)
         target_compile_options(test_process_lifecycle PRIVATE /W4)
         target_compile_options(test_virtual_memory PRIVATE /W4)
+        target_compile_options(test_virtual_filesystem PRIVATE /W4)
     endif()
 
     add_test(NAME shell_parser COMMAND test_shell_parser)
@@ -143,11 +166,13 @@ if(BUILD_TESTING)
     add_test(NAME memory_manager COMMAND test_memory_manager)
     add_test(NAME process_lifecycle COMMAND test_process_lifecycle)
     add_test(NAME virtual_memory COMMAND test_virtual_memory)
+    add_test(NAME virtual_filesystem COMMAND test_virtual_filesystem)
 
     # Keep integration logs isolated from the application's project-root log.
     set(SHADOW_OS_TEST_WORKING_DIRECTORY
         "${CMAKE_CURRENT_BINARY_DIR}/shell-test-runtime")
     file(MAKE_DIRECTORY "${SHADOW_OS_TEST_WORKING_DIRECTORY}/logs")
+    file(MAKE_DIRECTORY "${SHADOW_OS_TEST_WORKING_DIRECTORY}/storage")
     add_test(
         NAME shell_integration
         COMMAND ${CMAKE_COMMAND}

@@ -1,5 +1,9 @@
 set(log_path "${SHADOW_OS_TEST_WORKING_DIRECTORY}/logs/shadow.log")
 file(MAKE_DIRECTORY "${SHADOW_OS_TEST_WORKING_DIRECTORY}/logs")
+file(MAKE_DIRECTORY "${SHADOW_OS_TEST_WORKING_DIRECTORY}/storage")
+file(REMOVE "${SHADOW_OS_TEST_WORKING_DIRECTORY}/storage/shadow.vfs.a")
+file(REMOVE "${SHADOW_OS_TEST_WORKING_DIRECTORY}/storage/shadow.vfs.b")
+file(REMOVE "${SHADOW_OS_TEST_WORKING_DIRECTORY}/storage/shadow.vfs.tmp")
 file(WRITE "${log_path}" "stale integration log marker\n")
 file(REMOVE "${log_path}")
 
@@ -81,6 +85,21 @@ foreach(expected
         "CPU utilization:"
         "Throughput:"
         "no eligible READY processes."
+        "SHADOW OS simulated virtual filesystem"
+        "Virtual filesystem commands:"
+        "Directory created."
+        "Current directory changed."
+        "/docs"
+        "File created."
+        "File written."
+        "meeting notes"
+        "File appended."
+        "meeting notes updated"
+        "Type: FILE"
+        "VFS storage:"
+        "/"
+        "meeting notes updated again"
+        "Current directory changed."
         "SHADOW OS is shutting down.")
     string(FIND "${output}" "${expected}" found)
     if(found EQUAL -1)
@@ -164,6 +183,10 @@ foreach(expected_log
         "Process memory released on termination"
         "Scheduler simulation completed"
         "Scheduler comparison completed"
+        "VFS directory created"
+        "VFS file created"
+        "VFS file written"
+        "VFS file appended"
         "Shell shutdown requested")
     string(FIND "${log_contents}" "${expected_log}" found)
     if(found EQUAL -1)

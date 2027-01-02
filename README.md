@@ -25,7 +25,8 @@ report live Windows hardware metrics.
 - [x] Simulated contiguous memory manager and memory tests
 - [x] Coordinated process termination and allocation cleanup
 - [x] Demand-paged virtual-memory simulator with replacement-policy traces
-- [ ] Filesystem, synchronization, monitoring, and graphical
+- [x] Persistent, simulated virtual filesystem with 1 MiB block storage
+- [ ] Synchronization, monitoring, and graphical
       subsystems (later phases)
 
 ## Requirements
@@ -223,6 +224,69 @@ failed preflight preserves the process and its allocations. Cleanup releases
 resident frames, nonresident page records, and address-space metadata, and
 reclamation refuses to overwrite a process record while either memory subsystem
 still owns resources for its PID.
+
+## Virtual filesystem
+
+The virtual filesystem is a separate, persistent simulation. It does not access
+simulated VM frames or real disks and is not a partition or host filesystem
+manager. The simulated data capacity is 1 MiB, divided into 256 linked 4 KiB
+blocks. Metadata is fixed at 256 records, including the permanent root directory.
+Names are limited to 31 bytes, paths to 255 bytes, and directories to 16 levels
+below root.
+
+The in-memory filesystem contains fixed metadata records, a block bitmap,
+linked block chains, and 1 MiB of block data. File data is binary; the shell
+`write` and `append` commands pass text/byte arguments through the existing
+parser, while `cat` prints the stored bytes as text. Empty files consume no
+blocks. Overwrites replace block chains atomically, and append preserves existing
+data when allocation fails.
+
+Path handling uses `/` as the only separator and supports absolute paths,
+relative paths, `.` and `..`, and repeated separators. Names are case-sensitive
+and cannot contain `/`, `\`, control characters, or `.`/`..`. Root cannot be
+removed, non-empty directories cannot be removed, and the current directory or
+its ancestors cannot be removed.
+
+The persistent image is stored in `storage/shadow.vfs.a` and
+`storage/shadow.vfs.b`. It uses an explicit header and little-endian canonical
+version-2 payload containing 72-byte metadata records, 4-byte block links,
+allocation state, and file data. Neither slot is a raw C struct dump. Payloads
+use CRC32, and each complete payload is also structurally validated. The
+containing storage directory is
+the host-side persistence location; tests use isolated image paths and never
+write to the real application image.
+
+Startup loads the highest valid generation when exactly one highest valid image
+exists. It falls back to a single valid slot when the other slot is corrupted,
+starts with a fresh root only when both slots are absent, and fails explicitly
+when both slots are corrupt or the format is unsupported. Equal-generation
+valid images with different contents are rejected as ambiguous. Unsupported
+newest data is not rolled back to an older valid generation. Stale temporary
+files are ignored.
+
+Mutations stage a full state copy, validate it, write a complete image to a
+temporary file, flush and close it, atomically promote it into the inactive
+generation slot, and publish it to active memory. Windows promotion uses
+`MoveFileExA` with replacement/write-through behavior. POSIX uses `rename()`,
+fsync of the file, and containing-directory fsync where available. A failed
+commit leaves active memory and the previous image unchanged. Generation
+exhaustion is rejected rather than wrapped.
+
+Filesystem commands:
+
+- `fs`, `fs info`, `fs help`
+- `fs format` / `fs format confirm`
+- `fs ls [directory]`
+- `fs mkdir <directory>` and `fs rmdir <directory>`
+- `fs cd [directory]` and `fs pwd`
+- `fs touch <filename>`, `fs rm <filename>`
+- `fs write <filename> <content>` and `fs append <filename> <content>`
+- `fs cat <filename>`, `fs stat <path>`
+- `fs tree [directory]`, `fs storage`
+
+Double quotes group text in one shell argument. The normal 255-byte shell
+input and 16-argument parser limits apply. The shell current directory resets
+to `/` after restart, while persisted files and directories survive restart.
 
 ## Architecture
 

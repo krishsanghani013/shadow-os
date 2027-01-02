@@ -1,5 +1,9 @@
 /build/
 /logs/*.log
 /storage/*.img
+/storage/shadow.vfs.a
+/storage/shadow.vfs.b
+/storage/shadow.vfs.tmp
+/vfs-test/
 *.o
 *.exe
